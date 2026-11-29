@@ -8,14 +8,34 @@ import { Modal } from "@/components/Modal";
 type Category = { slug: string; label: string; points: number };
 
 const ACCEPTED_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp", "image/bmp"];
-const MAX_SIZE = 3 * 1024 * 1024; // 3 MB (base64 overhead ~33%, keep under server limit)
+const MAX_INPUT_SIZE = 20 * 1024 * 1024; // 20 MB — hard cap before Canvas load
+const MAX_DIM = 1920; // resize to fit within 1920×1920
+const JPEG_QUALITY = 0.82;
 
-function fileToBase64(file: File): Promise<string> {
+function resizeImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let { width, height } = img;
+      if (width > MAX_DIM || height > MAX_DIM) {
+        if (width >= height) {
+          height = Math.round((height * MAX_DIM) / width);
+          width = MAX_DIM;
+        } else {
+          width = Math.round((width * MAX_DIM) / height);
+          height = MAX_DIM;
+        }
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext("2d")!.drawImage(img, 0, 0, width, height);
+      resolve(canvas.toDataURL("image/jpeg", JPEG_QUALITY));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Imaginea nu poate fi citită.")); };
+    img.src = url;
   });
 }
 
@@ -30,6 +50,7 @@ export function ActivityForm({ categories }: { categories: Category[] }) {
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [imageData, setImageData] = useState<string | null>(null);
   const [fileError, setFileError] = useState("");
+  const [resizing, setResizing] = useState(false);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -58,19 +79,28 @@ export function ActivityForm({ categories }: { categories: Category[] }) {
       setFileError("Format nesuportat. Acceptat: JPG, PNG, GIF, WebP, BMP.");
       setImagePreview(null); setImageData(null); return;
     }
-    if (file.size > MAX_SIZE) {
-      setFileError(`Poza este prea mare (${(file.size / 1024 / 1024).toFixed(1)} MB). Maxim 3 MB.`);
+    if (file.size > MAX_INPUT_SIZE) {
+      setFileError(`Poza este prea mare (${(file.size / 1024 / 1024).toFixed(1)} MB). Maxim 20 MB.`);
       setImagePreview(null); setImageData(null); return;
     }
-    const data = await fileToBase64(file);
-    setImageData(data);
-    setImagePreview(data);
+    setResizing(true);
+    try {
+      const data = await resizeImage(file);
+      setImageData(data);
+      setImagePreview(data);
+    } catch {
+      setFileError("Eroare la procesarea imaginii. Încearcă alt fișier.");
+      setImagePreview(null); setImageData(null);
+    } finally {
+      setResizing(false);
+    }
   }
 
   function clearImage() {
     setImagePreview(null);
     setImageData(null);
     setFileError("");
+    setResizing(false);
     if (fileRef.current) fileRef.current.value = "";
   }
 
@@ -148,7 +178,12 @@ export function ActivityForm({ categories }: { categories: Category[] }) {
               />
             ) : (
               <div>
-                {imagePreview ? (
+                {resizing ? (
+                  <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-panel/60 bg-white/[.02] px-6 py-6">
+                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-pink border-t-transparent" />
+                    <span className="text-sm text-muted">Se optimizează imaginea…</span>
+                  </div>
+                ) : imagePreview ? (
                   <div className="relative inline-block">
                     <img
                       src={imagePreview}
@@ -168,7 +203,7 @@ export function ActivityForm({ categories }: { categories: Category[] }) {
                   <label className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-panel/60 bg-white/[.02] px-6 py-6 cursor-pointer hover:bg-white/[.04] transition-colors">
                     <ImageIcon className="h-6 w-6 text-muted" />
                     <span className="text-sm text-muted">Apasă pentru a alege o poză</span>
-                    <span className="text-xs text-muted/60">JPG, PNG, GIF, WebP, BMP — max 3 MB</span>
+                    <span className="text-xs text-muted/60">JPG, PNG, GIF, WebP, BMP — se redimensionează automat</span>
                     <input
                       ref={fileRef}
                       type="file"
@@ -189,8 +224,8 @@ export function ActivityForm({ categories }: { categories: Category[] }) {
           {error && <p className="text-sm text-rose-400">{error}</p>}
           <div className="flex justify-end gap-2 pt-1">
             <button type="button" className="btn-ghost" onClick={close} disabled={pending}>Anulează</button>
-            <button type="submit" className="btn-primary" disabled={pending}>
-              {pending ? "Se trimite..." : "Trimite activitatea"}
+            <button type="submit" className="btn-primary" disabled={pending || resizing}>
+              {pending ? "Se trimite..." : resizing ? "Se procesează…" : "Trimite activitatea"}
             </button>
           </div>
         </form>
