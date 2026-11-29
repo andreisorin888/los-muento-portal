@@ -8,7 +8,7 @@ import { Modal } from "@/components/Modal";
 type Category = { slug: string; label: string; points: number };
 
 const ACCEPTED_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp", "image/bmp"];
-const MAX_SIZE = 5 * 1024 * 1024; // 5 MB
+const MAX_SIZE = 3 * 1024 * 1024; // 3 MB (base64 overhead ~33%, keep under server limit)
 
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -59,7 +59,7 @@ export function ActivityForm({ categories }: { categories: Category[] }) {
       setImagePreview(null); setImageData(null); return;
     }
     if (file.size > MAX_SIZE) {
-      setFileError(`Poza este prea mare (${(file.size / 1024 / 1024).toFixed(1)} MB). Maxim 5 MB.`);
+      setFileError(`Poza este prea mare (${(file.size / 1024 / 1024).toFixed(1)} MB). Maxim 3 MB.`);
       setImagePreview(null); setImageData(null); return;
     }
     const data = await fileToBase64(file);
@@ -168,7 +168,7 @@ export function ActivityForm({ categories }: { categories: Category[] }) {
                   <label className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-panel/60 bg-white/[.02] px-6 py-6 cursor-pointer hover:bg-white/[.04] transition-colors">
                     <ImageIcon className="h-6 w-6 text-muted" />
                     <span className="text-sm text-muted">Apasă pentru a alege o poză</span>
-                    <span className="text-xs text-muted/60">JPG, PNG, GIF, WebP, BMP — max 5 MB</span>
+                    <span className="text-xs text-muted/60">JPG, PNG, GIF, WebP, BMP — max 3 MB</span>
                     <input
                       ref={fileRef}
                       type="file"

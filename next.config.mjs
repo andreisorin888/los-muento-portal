@@ -4,7 +4,7 @@ const nextConfig = {
   eslint: { ignoreDuringBuilds: true },
   poweredByHeader: false,
   experimental: {
-    serverActionsBodySizeLimit: "6mb",
+    serverActionsBodySizeLimit: "8mb",
   },
 };
 export default nextConfig;
