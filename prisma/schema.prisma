@@ -56,6 +56,74 @@ model VerificationToken {
 
 // ── App models ────────────────────────────────────────────────────────────────
 
+// ── Pescărie (restaurant legal) ──────────────────────────────────────────────
+
+model FishProduct {
+  id             String  @id @default(cuid())
+  name           String  @unique
+  unit           String  @default("kg")
+  wholesalePrice Int
+  retailPrice    Int
+  requiresClient Boolean @default(false)
+  isActive       Boolean @default(true)
+  sortOrder      Int     @default(0)
+
+  stocks    FishStock[]
+  movements FishStockMovement[]
+  sales     FishSale[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model FishStock {
+  id        String @id @default(cuid())
+  memberId  String
+  productId String
+  quantity  Float  @default(0)
+
+  member  Member      @relation("FishStockHolder", fields: [memberId], references: [id])
+  product FishProduct @relation(fields: [productId], references: [id])
+
+  @@unique([memberId, productId])
+  updatedAt DateTime @updatedAt
+}
+
+model FishStockMovement {
+  id          String  @id @default(cuid())
+  memberId    String
+  productId   String
+  quantity    Float
+  type        String  @default("DISTRIBUTIE")
+  note        String?
+  createdById String
+
+  member    Member      @relation("FishStockRecipient", fields: [memberId], references: [id])
+  product   FishProduct @relation(fields: [productId], references: [id])
+  createdBy Member      @relation("FishStockManager", fields: [createdById], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+model FishSale {
+  id         String   @id @default(cuid())
+  memberId   String
+  productId  String
+  quantity   Float
+  unitPrice  Int
+  total      Int
+  clientName String?
+  note       String?
+  saleDate   DateTime @default(now())
+
+  member  Member      @relation("FishSeller", fields: [memberId], references: [id])
+  product FishProduct @relation(fields: [productId], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
 model Member {
   id            String       @id @default(cuid())
   memberCode    String       @unique
@@ -112,6 +180,12 @@ model Member {
   weeklyTaskConfirmed    WeeklyTaskSubmission[]   @relation("WeeklyTaskConfirmer")
   stashListings          StashListing[]
   ordersBuyer            Order[]              @relation("OrderBuyer")
+
+  // Pescărie
+  fishStocks             FishStock[]          @relation("FishStockHolder")
+  fishStockMovementsIn   FishStockMovement[]  @relation("FishStockRecipient")
+  fishStockMovementsOut  FishStockMovement[]  @relation("FishStockManager")
+  fishSales              FishSale[]           @relation("FishSeller")
 
   // Phase 4
   chestTransactions      ChestTransaction[]   @relation("ChestTxMember")
