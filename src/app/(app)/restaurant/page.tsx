@@ -48,7 +48,7 @@ export default async function RestaurantPage() {
     <div className="h-page space-y-8">
       <div>
         <h1 className="text-3xl font-black tracking-tight">Restaurant</h1>
-        <p className="text-muted mt-1">Gestiunea afacerii de restaurant.</p>
+        <p className="text-muted mt-1">Gestiunea afacerii.</p>
       </div>
 
       <RestaurantForms
