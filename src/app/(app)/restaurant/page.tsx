@@ -3,6 +3,7 @@ import { authOptions } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { RestaurantForms } from "./RestaurantForms";
+import { getRestaurantStats } from "@/app/actions/restaurant";
 
 export const metadata = { title: "Restaurant" };
 
@@ -16,7 +17,7 @@ export default async function RestaurantPage() {
   });
   if (!member) redirect("/login");
 
-  const [products, myStocks, allMembers, recentSales, recentMovements] = await Promise.all([
+  const [products, myStocks, allMembers, recentSales, recentMovements, stats] = await Promise.all([
     db.fishProduct.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     db.fishStock.findMany({
       where: { memberId: member.id },
@@ -42,6 +43,7 @@ export default async function RestaurantPage() {
           take: 30,
         })
       : Promise.resolve([]),
+    getRestaurantStats(member.id, member.rankLevel),
   ]);
 
   return (
@@ -54,6 +56,7 @@ export default async function RestaurantPage() {
       <RestaurantForms
         rankLevel={member.rankLevel}
         memberId={member.id}
+        stats={stats}
         products={products}
         myStocks={myStocks.map((s) => ({
           productId: s.productId,

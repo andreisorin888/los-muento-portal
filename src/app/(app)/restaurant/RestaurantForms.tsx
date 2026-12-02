@@ -1,15 +1,18 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Fish, Plus, Edit2, Package, TrendingUp, History, Users, ChevronDown, Check, X } from "lucide-react";
+import { Fish, Plus, Edit2, Package, TrendingUp, History, Users, Check, X, LayoutDashboard, FileText, Trash2 } from "lucide-react";
 import {
   saveFishProduct,
   toggleFishProduct,
   distributeFishStock,
   logFishSale,
   correctFishStock,
+  savePaymentNote,
+  type PaymentNoteItem,
 } from "@/app/actions/restaurant";
 import { Field } from "@/components/ui";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 
 type Product = {
   id: string;
@@ -57,9 +60,19 @@ type Movement = {
   createdAt: string;
 };
 
+type Stats = {
+  myTotals: { today: number; week: number; month: number; count: number };
+  allTotals: { today: number; week: number; month: number; count: number } | null;
+  memberRanking: { name: string; total: number; count: number }[];
+  stockGlobal: { memberName: string; productName: string; unit: string; quantity: number }[];
+  dailyChart: { labels: string[]; totals: number[] };
+  homariSales: { id: string; memberName: string; productName: string; unit: string; quantity: number; total: number; clientName: string; saleDate: string }[];
+};
+
 type Props = {
   rankLevel: number;
   memberId: string;
+  stats: Stats;
   products: Product[];
   myStocks: StockItem[];
   allMembers: MemberOption[];
@@ -67,7 +80,7 @@ type Props = {
   recentMovements: Movement[];
 };
 
-type Tab = "stoc" | "vanzare" | "pret" | "distributie" | "istoric";
+type Tab = "dashboard" | "stoc" | "vanzare" | "nota" | "pret" | "distributie" | "istoric";
 
 function fmt(n: number) {
   return `$${n}`;
@@ -154,12 +167,11 @@ function ProductForm({ product, onClose }: { product?: Product; onClose: () => v
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export function RestaurantForms({ rankLevel, memberId, products, myStocks, allMembers, recentSales, recentMovements }: Props) {
+export function RestaurantForms({ rankLevel, memberId, stats, products, myStocks, allMembers, recentSales, recentMovements }: Props) {
   const isBoss = rankLevel >= 100;
   const isCapo = rankLevel >= 60;
 
-  const defaultTab: Tab = myStocks.length > 0 ? "stoc" : isBoss ? "pret" : "stoc";
-  const [tab, setTab] = useState<Tab>(defaultTab);
+  const [tab, setTab] = useState<Tab>("dashboard");
 
   // Vânzare state
   const [saleProductId, setSaleProductId] = useState(myStocks[0]?.productId ?? "");
@@ -223,9 +235,66 @@ export function RestaurantForms({ rankLevel, memberId, products, myStocks, allMe
   const [addingNew, setAddingNew] = useState(false);
   const [togglePending, startToggle] = useTransition();
 
+  // Nota de plată state
+  const [noteItems, setNoteItems] = useState<PaymentNoteItem[]>([]);
+  const [noteClient, setNoteClient] = useState("");
+  const [noteNote, setNoteNote] = useState("");
+  const [noteProductId, setNoteProductId] = useState(products.find((p) => p.isActive)?.id ?? "");
+  const [noteQty, setNoteQty] = useState("");
+  const [noteError, setNoteError] = useState("");
+  const [noteOk, setNoteOk] = useState(false);
+  const [notePending, startNote] = useTransition();
+
+  const noteTotal = noteItems.reduce((s, i) => s + i.total, 0);
+  const hasHomarInNote = noteItems.some((i) => {
+    const p = products.find((p) => p.id === i.productId);
+    return p?.requiresClient;
+  });
+
+  function addNoteItem() {
+    const product = products.find((p) => p.id === noteProductId);
+    if (!product) return;
+    const qty = parseFloat(noteQty);
+    if (!qty || qty <= 0) return;
+    setNoteItems((prev) => [
+      ...prev,
+      {
+        productId: product.id,
+        quantity: qty,
+        unitPrice: product.retailPrice,
+        total: Math.round(qty * product.retailPrice),
+        productName: product.name,
+        unit: product.unit,
+      },
+    ]);
+    setNoteQty("");
+  }
+
+  function removeNoteItem(idx: number) {
+    setNoteItems((prev) => prev.filter((_, i) => i !== idx));
+  }
+
+  function submitNote(e: React.FormEvent) {
+    e.preventDefault();
+    setNoteError("");
+    setNoteOk(false);
+    if (!noteItems.length) { setNoteError("Adaugă cel puțin un produs."); return; }
+    if (hasHomarInNote && !noteClient.trim()) { setNoteError("Nota conține homar — numele clientului este obligatoriu."); return; }
+    startNote(async () => {
+      const r = await savePaymentNote({ clientName: noteClient || undefined, note: noteNote || undefined, items: noteItems });
+      if (r.error) { setNoteError(r.error); return; }
+      setNoteItems([]);
+      setNoteClient("");
+      setNoteNote("");
+      setNoteOk(true);
+    });
+  }
+
   const tabs: { id: Tab; label: string }[] = [
+    { id: "dashboard", label: "Dashboard" },
     { id: "stoc", label: "Stocul meu" },
     { id: "vanzare", label: "Înregistrează vânzare" },
+    { id: "nota", label: "Notă de plată" },
     ...(isBoss ? [{ id: "pret" as Tab, label: "Lista de prețuri" }] : []),
     ...(isCapo ? [{ id: "distributie" as Tab, label: "Distribuție stoc" }] : []),
     ...(isCapo ? [{ id: "istoric" as Tab, label: "Istoric mișcări" }] : []),
@@ -245,6 +314,209 @@ export function RestaurantForms({ rankLevel, memberId, products, myStocks, allMe
           </button>
         ))}
       </div>
+
+      {/* ── Dashboard ── */}
+      {tab === "dashboard" && (
+        <div className="space-y-6">
+          {/* Stat cards */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            {[
+              { label: "Azi (al meu)", val: stats.myTotals.today },
+              { label: "Săptămână", val: stats.myTotals.week },
+              { label: "Luna curentă", val: stats.myTotals.month },
+              { label: "Total tranzacții", val: stats.myTotals.count, money: false },
+            ].map((c) => (
+              <div key={c.label} className="h-card py-4 text-center">
+                <p className="text-muted text-xs uppercase tracking-wider mb-1">{c.label}</p>
+                <p className="text-2xl font-black text-gold">{c.money === false ? c.val : `$${c.val}`}</p>
+              </div>
+            ))}
+          </div>
+
+          {/* All totals (Capo+) */}
+          {stats.allTotals && (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {[
+                { label: "Azi (total org)", val: stats.allTotals.today },
+                { label: "Săptămână (org)", val: stats.allTotals.week },
+                { label: "Luna (org)", val: stats.allTotals.month },
+                { label: "Total tranz. (org)", val: stats.allTotals.count, money: false },
+              ].map((c) => (
+                <div key={c.label} className="h-card py-4 text-center">
+                  <p className="text-muted text-xs uppercase tracking-wider mb-1">{c.label}</p>
+                  <p className="text-2xl font-black text-violet">{c.money === false ? c.val : `$${c.val}`}</p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Bar chart ultimele 7 zile */}
+          <div className="h-card">
+            <p className="font-semibold mb-4 flex items-center gap-2"><TrendingUp className="h-4 w-4 text-pink" /> Vânzări ultimele 7 zile</p>
+            <ResponsiveContainer width="100%" height={160}>
+              <BarChart data={stats.dailyChart.labels.map((l, i) => ({ name: l, total: stats.dailyChart.totals[i] }))}>
+                <XAxis dataKey="name" tick={{ fill: "#9ca3af", fontSize: 12 }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fill: "#9ca3af", fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={(v) => `$${v}`} />
+                <Tooltip formatter={(v: number) => [`$${v}`, "Total"]} contentStyle={{ background: "#1a1a2e", border: "1px solid #2d2d44", borderRadius: 8 }} />
+                <Bar dataKey="total" radius={[4, 4, 0, 0]}>
+                  {stats.dailyChart.totals.map((_, i) => (
+                    <Cell key={i} fill={i === stats.dailyChart.totals.length - 1 ? "#ec4899" : "#6d28d9"} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+
+          {/* Clasament membri (Capo+) */}
+          {stats.memberRanking.length > 0 && (
+            <div className="h-card">
+              <p className="font-semibold mb-3 flex items-center gap-2"><Users className="h-4 w-4 text-violet" /> Clasament membri</p>
+              <table className="w-full text-sm">
+                <thead><tr><th className="th">#</th><th className="th">Membru</th><th className="th text-right">Vânzări</th><th className="th text-right">Total $</th></tr></thead>
+                <tbody>
+                  {stats.memberRanking.map((m, i) => (
+                    <tr key={m.name} className="border-t border-panel/40">
+                      <td className="td text-muted font-mono">{i + 1}</td>
+                      <td className="td font-medium">{m.name}</td>
+                      <td className="td text-right text-muted">{m.count}</td>
+                      <td className="td text-right font-mono text-gold">${m.total}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Stoc global (Capo+) */}
+          {stats.stockGlobal.length > 0 && (
+            <div className="h-card">
+              <p className="font-semibold mb-3 flex items-center gap-2"><Package className="h-4 w-4 text-pink" /> Stoc distribuit (global)</p>
+              <table className="w-full text-sm">
+                <thead><tr><th className="th">Membru</th><th className="th">Produs</th><th className="th text-right">Cantitate</th></tr></thead>
+                <tbody>
+                  {stats.stockGlobal.map((s, i) => (
+                    <tr key={i} className="border-t border-panel/40">
+                      <td className="td">{s.memberName}</td>
+                      <td className="td text-muted">{s.productName}</td>
+                      <td className="td text-right font-mono">{fmtQty(s.quantity, s.unit)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Homari (Capo+) */}
+          {stats.homariSales.length > 0 && (
+            <div className="h-card">
+              <p className="font-semibold mb-3 flex items-center gap-2"><Fish className="h-4 w-4 text-gold" /> Evidență homari (clienți)</p>
+              <table className="w-full text-sm">
+                <thead><tr><th className="th">Data</th><th className="th">Vânzător</th><th className="th">Client</th><th className="th text-right">Cant.</th><th className="th text-right">Total</th></tr></thead>
+                <tbody>
+                  {stats.homariSales.map((s) => (
+                    <tr key={s.id} className="border-t border-panel/40">
+                      <td className="td font-mono text-xs text-muted">{new Date(s.saleDate).toLocaleDateString("ro-RO")}</td>
+                      <td className="td">{s.memberName}</td>
+                      <td className="td font-medium">{s.clientName}</td>
+                      <td className="td text-right font-mono">{fmtQty(s.quantity, s.unit)}</td>
+                      <td className="td text-right font-mono text-gold">${s.total}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Notă de plată ── */}
+      {tab === "nota" && (
+        <div className="h-card max-w-2xl space-y-5">
+          <h2 className="font-semibold text-lg flex items-center gap-2"><FileText className="h-5 w-5 text-gold" /> Notă de plată</h2>
+
+          {/* Adaugă produs în coș */}
+          <div className="flex gap-2 items-end flex-wrap">
+            <div className="flex-1 min-w-[160px]">
+              <Field label="Produs">
+                <select className="input" value={noteProductId} onChange={(e) => setNoteProductId(e.target.value)}>
+                  {products.filter((p) => p.isActive).map((p) => (
+                    <option key={p.id} value={p.id}>{p.name} — ${p.retailPrice}/{p.unit}</option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <Field label="Cantitate">
+              <input className="input w-28" type="number" min="0.01" step="0.01" value={noteQty} onChange={(e) => setNoteQty(e.target.value)} placeholder="0" />
+            </Field>
+            <button type="button" className="btn-primary mb-0.5" onClick={addNoteItem} disabled={!noteQty || parseFloat(noteQty) <= 0}>
+              <Plus className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Preview notă */}
+          {noteItems.length > 0 && (
+            <div className="rounded-xl border border-panel bg-white/[.02] overflow-hidden">
+              <div className="px-4 py-3 border-b border-panel/60 text-xs text-muted uppercase tracking-wider font-semibold">
+                Notă de plată — {new Date().toLocaleDateString("ro-RO")}
+              </div>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-panel/40">
+                    <th className="th">Produs</th>
+                    <th className="th text-right">Cant.</th>
+                    <th className="th text-right">Preț</th>
+                    <th className="th text-right">Total</th>
+                    <th className="th w-8"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {noteItems.map((item, idx) => (
+                    <tr key={idx} className="border-t border-panel/30">
+                      <td className="td font-medium">{item.productName}</td>
+                      <td className="td text-right font-mono">{fmtQty(item.quantity, item.unit)}</td>
+                      <td className="td text-right font-mono text-muted">${item.unitPrice}/{item.unit}</td>
+                      <td className="td text-right font-mono text-gold">${item.total}</td>
+                      <td className="td">
+                        <button type="button" onClick={() => removeNoteItem(idx)} className="text-muted hover:text-rose-400 transition-colors">
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t-2 border-panel">
+                    <td colSpan={3} className="td text-right font-bold">TOTAL</td>
+                    <td className="td text-right font-black text-gold text-base">${noteTotal}</td>
+                    <td className="td"></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+
+          {/* Client + notă */}
+          <form onSubmit={submitNote} className="space-y-3">
+            <Field label={`Nume client${hasHomarInNote ? " (obligatoriu — conține homar)" : " (opțional)"}`}>
+              <input
+                className="input"
+                value={noteClient}
+                onChange={(e) => setNoteClient(e.target.value)}
+                placeholder="Prenume Nume"
+                required={hasHomarInNote}
+              />
+            </Field>
+            <Field label="Notă (opțional)">
+              <input className="input" value={noteNote} onChange={(e) => setNoteNote(e.target.value)} placeholder="ex. Plătit în avans" />
+            </Field>
+            {noteError && <p className="text-sm text-rose-400">{noteError}</p>}
+            {noteOk && <p className="text-sm text-emerald-400 flex items-center gap-1"><Check className="h-4 w-4" /> Notă salvată și trimisă pe Discord!</p>}
+            <button type="submit" className="btn-gold w-full" disabled={notePending || !noteItems.length}>
+              {notePending ? "Se trimite..." : "Salvează și trimite pe Discord"}
+            </button>
+          </form>
+        </div>
+      )}
 
       {/* ── Stocul meu ── */}
       {tab === "stoc" && (

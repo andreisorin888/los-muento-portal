@@ -68,9 +68,10 @@ model FishProduct {
   isActive       Boolean @default(true)
   sortOrder      Int     @default(0)
 
-  stocks    FishStock[]
-  movements FishStockMovement[]
-  sales     FishSale[]
+  stocks       FishStock[]
+  movements    FishStockMovement[]
+  sales        FishSale[]
+  noteItems    PaymentNoteItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -120,6 +121,28 @@ model FishSale {
   product FishProduct @relation(fields: [productId], references: [id])
 
   createdAt DateTime @default(now())
+}
+
+model PaymentNote {
+  id          String            @id @default(cuid())
+  clientName  String?
+  total       Int
+  note        String?
+  createdById String
+  createdBy   Member            @relation("PaymentNoteCreator", fields: [createdById], references: [id])
+  items       PaymentNoteItem[]
+  createdAt   DateTime          @default(now())
+}
+
+model PaymentNoteItem {
+  id        String      @id @default(cuid())
+  noteId    String
+  productId String
+  quantity  Float
+  unitPrice Int
+  total     Int
+  note      PaymentNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  product   FishProduct @relation(fields: [productId], references: [id])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -181,11 +204,12 @@ model Member {
   stashListings          StashListing[]
   ordersBuyer            Order[]              @relation("OrderBuyer")
 
-  // Pescărie
+  // Pescărie / Restaurant
   fishStocks             FishStock[]          @relation("FishStockHolder")
   fishStockMovementsIn   FishStockMovement[]  @relation("FishStockRecipient")
   fishStockMovementsOut  FishStockMovement[]  @relation("FishStockManager")
   fishSales              FishSale[]           @relation("FishSeller")
+  paymentNotes           PaymentNote[]        @relation("PaymentNoteCreator")
 
   // Phase 4
   chestTransactions      ChestTransaction[]   @relation("ChestTxMember")
