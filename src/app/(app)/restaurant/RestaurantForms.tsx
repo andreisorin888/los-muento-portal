@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Fish, Plus, Edit2, Package, TrendingUp, History, Users, Check, X, LayoutDashboard, FileText, Trash2 } from "lucide-react";
+import { Fish, Plus, Edit2, Package, TrendingUp, History, Users, Check, X, LayoutDashboard, FileText, Trash2, BookOpen } from "lucide-react";
 import {
   saveFishProduct,
   toggleFishProduct,
@@ -80,7 +80,7 @@ type Props = {
   recentMovements: Movement[];
 };
 
-type Tab = "dashboard" | "stoc" | "vanzare" | "nota" | "pret" | "distributie" | "istoric";
+type Tab = "dashboard" | "stoc" | "vanzare" | "nota" | "pret" | "distributie" | "istoric" | "cheatsheet";
 
 const ICONS: Record<string, string> = {
   "Apă": "💧",
@@ -118,6 +118,15 @@ const ICONS: Record<string, string> = {
 function icon(name: string) {
   return ICONS[name] ?? "🍽️";
 }
+
+const CHEAT_CATEGORIES = [
+  { label: "Băuturi", names: ["Apă", "Cafea", "Ceai negru", "Lapte", "Limonadă", "Suc de mere", "Suc de pere", "Suc de prune", "Suc de fructe"] },
+  { label: "Mâncare", names: ["Burger", "HotDog", "Pizza", "Gogoașă", "Înghețată", "Salată de fructe"] },
+  { label: "Pește", names: ["Sturion", "Sturion prăjit", "Somn de munte prăjit", "Crap prăjit", "Scrumbie prăjită", "Ton prăjit", "Doradă prăjită"] },
+  { label: "Sushi", names: ["Sushi din crap", "Sushi din ton"] },
+  { label: "Fructe de mare", names: ["Homar la tigaie", "Stridii la tigaie"] },
+  { label: "Alcool", names: ["Pahar cu vin", "Pahar cu șampanie", "Pahar cu whisky"] },
+];
 
 function fmt(n: number) {
   return `$${n}`;
@@ -272,6 +281,9 @@ export function RestaurantForms({ rankLevel, memberId, stats, products, myStocks
   const [addingNew, setAddingNew] = useState(false);
   const [togglePending, startToggle] = useTransition();
 
+  // Cheat sheet state
+  const [cheatAngro, setCheatAngro] = useState(false);
+
   // Nota de plată state
   const [noteItems, setNoteItems] = useState<PaymentNoteItem[]>([]);
   const [noteClient, setNoteClient] = useState("");
@@ -332,6 +344,7 @@ export function RestaurantForms({ rankLevel, memberId, stats, products, myStocks
     { id: "stoc", label: "Stocul meu" },
     { id: "vanzare", label: "Înregistrează vânzare" },
     { id: "nota", label: "Notă de plată" },
+    { id: "cheatsheet", label: "Cheat Sheet" },
     ...(isBoss ? [{ id: "pret" as Tab, label: "Lista de prețuri" }] : []),
     ...(isCapo ? [{ id: "distributie" as Tab, label: "Distribuție stoc" }] : []),
     ...(isCapo ? [{ id: "istoric" as Tab, label: "Istoric mișcări" }] : []),
@@ -552,6 +565,101 @@ export function RestaurantForms({ rankLevel, memberId, stats, products, myStocks
               {notePending ? "Se trimite..." : "Salvează și trimite pe Discord"}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* ── Cheat Sheet prețuri ── */}
+      {tab === "cheatsheet" && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <h2 className="font-semibold text-lg flex items-center gap-2">
+              <BookOpen className="h-5 w-5 text-gold" /> Cheat Sheet Prețuri
+            </h2>
+            {isCapo && (
+              <div className="flex items-center gap-1 p-1 rounded-xl bg-white/[.04]">
+                <button
+                  onClick={() => setCheatAngro(false)}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${!cheatAngro ? "bg-white/10 text-white" : "text-muted hover:text-white"}`}
+                >
+                  Prețuri client
+                </button>
+                <button
+                  onClick={() => setCheatAngro(true)}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${cheatAngro ? "bg-white/10 text-white" : "text-muted hover:text-white"}`}
+                >
+                  Prețuri angro
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {CHEAT_CATEGORIES.map((cat) => {
+              const catProducts = products.filter((p) => p.isActive && cat.names.includes(p.name));
+              if (catProducts.length === 0) return null;
+              return (
+                <div key={cat.label} className="h-card py-4">
+                  <h3 className="text-xs uppercase tracking-widest text-gold mb-3 font-semibold border-b border-panel/40 pb-2">{cat.label}</h3>
+                  <div>
+                    {catProducts.map((p) => {
+                      const price = cheatAngro && isCapo ? p.wholesalePrice : p.retailPrice;
+                      const priceDisplay = price === 0
+                        ? (cheatAngro ? "—" : "GRATUIT")
+                        : `$${price.toLocaleString("ro-RO")}`;
+                      const priceClass = price === 0
+                        ? (cheatAngro ? "text-muted" : "text-emerald-400 text-xs font-semibold")
+                        : "text-gold font-semibold";
+                      return (
+                        <div key={p.id} className="flex items-center justify-between py-1.5 border-b border-panel/20 last:border-0">
+                          <span className="text-sm flex items-center gap-2">
+                            <span>{icon(p.name)}</span>
+                            <span>{p.name}</span>
+                            {p.requiresClient && <span className="text-xs text-rose-400">★</span>}
+                          </span>
+                          <span className={`font-mono text-sm ${priceClass}`}>
+                            {priceDisplay}{p.unit === "kg" && price > 0 && <span className="text-muted text-xs">/kg</span>}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Produse necategorizate */}
+            {(() => {
+              const knownNames = CHEAT_CATEGORIES.flatMap((c) => c.names);
+              const other = products.filter((p) => p.isActive && !knownNames.includes(p.name));
+              if (other.length === 0) return null;
+              return (
+                <div className="h-card py-4">
+                  <h3 className="text-xs uppercase tracking-widest text-gold mb-3 font-semibold border-b border-panel/40 pb-2">Alte produse</h3>
+                  <div>
+                    {other.map((p) => {
+                      const price = cheatAngro && isCapo ? p.wholesalePrice : p.retailPrice;
+                      const priceDisplay = price === 0 ? (cheatAngro ? "—" : "GRATUIT") : `$${price.toLocaleString("ro-RO")}`;
+                      const priceClass = price === 0 ? (cheatAngro ? "text-muted" : "text-emerald-400 text-xs font-semibold") : "text-gold font-semibold";
+                      return (
+                        <div key={p.id} className="flex items-center justify-between py-1.5 border-b border-panel/20 last:border-0">
+                          <span className="text-sm flex items-center gap-2">
+                            <span>{icon(p.name)}</span>
+                            <span>{p.name}</span>
+                            {p.requiresClient && <span className="text-xs text-rose-400">★</span>}
+                          </span>
+                          <span className={`font-mono text-sm ${priceClass}`}>
+                            {priceDisplay}{p.unit === "kg" && price > 0 && <span className="text-muted text-xs">/kg</span>}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+
+          <p className="text-xs text-muted">★ — necesită înregistrarea numelui clientului la vânzare</p>
         </div>
       )}
 
