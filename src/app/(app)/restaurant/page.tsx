@@ -2,11 +2,11 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
-import { PescarieForms } from "./PescarieForms";
+import { RestaurantForms } from "./RestaurantForms";
 
-export const metadata = { title: "Pescărie" };
+export const metadata = { title: "Restaurant" };
 
-export default async function PescariePage() {
+export default async function RestaurantPage() {
   const session = await getServerSession(authOptions);
   if (!session?.user?.memberId) redirect("/login");
 
@@ -47,11 +47,11 @@ export default async function PescariePage() {
   return (
     <div className="h-page space-y-8">
       <div>
-        <h1 className="text-3xl font-black tracking-tight">Pescărie</h1>
-        <p className="text-muted mt-1">Gestiunea afacerii legale cu pește.</p>
+        <h1 className="text-3xl font-black tracking-tight">Restaurant</h1>
+        <p className="text-muted mt-1">Gestiunea afacerii legale de restaurant.</p>
       </div>
 
-      <PescarieForms
+      <RestaurantForms
         rankLevel={member.rankLevel}
         memberId={member.id}
         products={products}

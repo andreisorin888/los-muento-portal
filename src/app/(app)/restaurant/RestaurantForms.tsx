@@ -8,7 +8,7 @@ import {
   distributeFishStock,
   logFishSale,
   correctFishStock,
-} from "@/app/actions/pescarie";
+} from "@/app/actions/restaurant";
 import { Field } from "@/components/ui";
 
 type Product = {
@@ -154,7 +154,7 @@ function ProductForm({ product, onClose }: { product?: Product; onClose: () => v
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export function PescarieForms({ rankLevel, memberId, products, myStocks, allMembers, recentSales, recentMovements }: Props) {
+export function RestaurantForms({ rankLevel, memberId, products, myStocks, allMembers, recentSales, recentMovements }: Props) {
   const isBoss = rankLevel >= 100;
   const isCapo = rankLevel >= 60;
 

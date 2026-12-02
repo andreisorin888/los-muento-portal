@@ -58,7 +58,7 @@ export async function saveFishProduct(data: {
       });
     }
 
-    revalidatePath("/pescarie");
+    revalidatePath("/restaurant");
     return {};
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Eroare necunoscută." };
@@ -70,7 +70,7 @@ export async function toggleFishProduct(id: string, isActive: boolean): Promise<
     const actor = await getActor();
     if (actor.rankLevel < 100) return { error: "Permisiuni insuficiente." };
     await db.fishProduct.update({ where: { id }, data: { isActive } });
-    revalidatePath("/pescarie");
+    revalidatePath("/restaurant");
     return {};
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Eroare necunoscută." };
@@ -108,7 +108,7 @@ export async function distributeFishStock(data: {
       });
     });
 
-    revalidatePath("/pescarie");
+    revalidatePath("/restaurant");
     return {};
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Eroare necunoscută." };
@@ -150,7 +150,7 @@ export async function correctFishStock(data: {
       });
     });
 
-    revalidatePath("/pescarie");
+    revalidatePath("/restaurant");
     return {};
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Eroare necunoscută." };
@@ -212,7 +212,7 @@ export async function logFishSale(data: {
       });
     });
 
-    revalidatePath("/pescarie");
+    revalidatePath("/restaurant");
     return {};
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Eroare necunoscută." };
