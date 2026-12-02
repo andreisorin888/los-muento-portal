@@ -10,7 +10,8 @@ Production target: https://portal.losmuento.com. Full original spec is in docs/S
 - Phase 5 (Clasamente, Anunțuri, Statistici, Conducere, Jurnal de audit): DONE. `npm run build` succeeds, 26 pages, zero errors.
 - Phase 6 (Sondaje, Antrenamente, Wiki intern, Discord bot, module polish): DONE. `npm run build` succeeds, 29 pages, zero errors. Discord bot in `discord-bot/` — separate process, run after `npm install` there and filling `.env`.
 - Phase 7 (Ghid Ilegal, Comenzi, Taskuri echipă, Restaurant): DONE. `npm run build` succeeds, 34 pages, zero errors.
-- Next: Phase 8 — await owner review before starting.
+- Phase 8 (Restaurant Dashboard, Note de plată cu push Discord): DONE. `npm run build` succeeds, 34 pages, zero errors. Requires `DISCORD_RESTAURANT_WEBHOOK` env var on Railway.
+- Next: Phase 9 — await owner review before starting.
 - STOP at the end of every phase and wait for the owner's review.
 
 ## Language
