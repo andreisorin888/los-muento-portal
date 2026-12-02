@@ -82,6 +82,43 @@ type Props = {
 
 type Tab = "dashboard" | "stoc" | "vanzare" | "nota" | "pret" | "distributie" | "istoric";
 
+const ICONS: Record<string, string> = {
+  "Apă": "💧",
+  "Cafea": "☕",
+  "Ceai negru": "🍵",
+  "Lapte": "🥛",
+  "Limonadă": "🍋",
+  "Burger": "🍔",
+  "HotDog": "🌭",
+  "Pizza": "🍕",
+  "Gogoașă": "🍩",
+  "Înghețată": "🍦",
+  "Salată de fructe": "🍓",
+  "Sturion": "🐟",
+  "Sturion prăjit": "🐟",
+  "Șervețele": "🧻",
+  "Sushi din crap": "🍣",
+  "Sushi din ton": "🍣",
+  "Somn de munte prăjit": "🐠",
+  "Crap prăjit": "🐠",
+  "Scrumbie prăjită": "🐠",
+  "Ton prăjit": "🐠",
+  "Doradă prăjită": "🐠",
+  "Homar la tigaie": "🦞",
+  "Stridii la tigaie": "🦪",
+  "Pahar cu vin": "🍷",
+  "Pahar cu șampanie": "🥂",
+  "Pahar cu whisky": "🥃",
+  "Suc de mere": "🍎",
+  "Suc de pere": "🍐",
+  "Suc de prune": "🍑",
+  "Suc de fructe": "🧃",
+};
+
+function icon(name: string) {
+  return ICONS[name] ?? "🍽️";
+}
+
 function fmt(n: number) {
   return `$${n}`;
 }
@@ -397,7 +434,7 @@ export function RestaurantForms({ rankLevel, memberId, stats, products, myStocks
                   {stats.stockGlobal.map((s, i) => (
                     <tr key={i} className="border-t border-panel/40">
                       <td className="td">{s.memberName}</td>
-                      <td className="td text-muted">{s.productName}</td>
+                      <td className="td text-muted">{icon(s.productName)} {s.productName}</td>
                       <td className="td text-right font-mono">{fmtQty(s.quantity, s.unit)}</td>
                     </tr>
                   ))}
@@ -440,7 +477,7 @@ export function RestaurantForms({ rankLevel, memberId, stats, products, myStocks
               <Field label="Produs">
                 <select className="input" value={noteProductId} onChange={(e) => setNoteProductId(e.target.value)}>
                   {products.filter((p) => p.isActive).map((p) => (
-                    <option key={p.id} value={p.id}>{p.name} — ${p.retailPrice}/{p.unit}</option>
+                    <option key={p.id} value={p.id}>{icon(p.name)} {p.name} — ${p.retailPrice}/{p.unit}</option>
                   ))}
                 </select>
               </Field>
@@ -472,7 +509,7 @@ export function RestaurantForms({ rankLevel, memberId, stats, products, myStocks
                 <tbody>
                   {noteItems.map((item, idx) => (
                     <tr key={idx} className="border-t border-panel/30">
-                      <td className="td font-medium">{item.productName}</td>
+                      <td className="td font-medium">{icon(item.productName)} {item.productName}</td>
                       <td className="td text-right font-mono">{fmtQty(item.quantity, item.unit)}</td>
                       <td className="td text-right font-mono text-muted">${item.unitPrice}/{item.unit}</td>
                       <td className="td text-right font-mono text-gold">${item.total}</td>
@@ -539,7 +576,7 @@ export function RestaurantForms({ rankLevel, memberId, stats, products, myStocks
                   {myStocks.map((s) => (
                     <tr key={s.productId} className="border-t border-panel/40">
                       <td className="td font-medium">
-                        {s.productName}
+                        {icon(s.productName)} {s.productName}
                         {s.requiresClient && <span className="ml-2 badge text-xs">client req.</span>}
                       </td>
                       <td className="td text-right font-mono">{fmtQty(s.quantity, s.unit)}</td>
@@ -559,7 +596,7 @@ export function RestaurantForms({ rankLevel, memberId, stats, products, myStocks
               <div className="space-y-1">
                 {recentSales.slice(0, 10).map((s) => (
                   <div key={s.id} className="flex items-center justify-between text-sm py-1 border-t border-panel/30">
-                    <span>{s.productName} — {fmtQty(s.quantity, s.unit)}{s.clientName ? ` • Client: ${s.clientName}` : ""}</span>
+                    <span>{icon(s.productName)} {s.productName} — {fmtQty(s.quantity, s.unit)}{s.clientName ? ` • Client: ${s.clientName}` : ""}</span>
                     <span className="font-mono text-gold">{fmt(s.total)}</span>
                   </div>
                 ))}
@@ -581,7 +618,7 @@ export function RestaurantForms({ rankLevel, memberId, stats, products, myStocks
                 <select className="input" value={saleProductId} onChange={(e) => { setSaleProductId(e.target.value); setSaleClient(""); }}>
                   {myStocks.map((s) => (
                     <option key={s.productId} value={s.productId}>
-                      {s.productName} (disponibil: {fmtQty(s.quantity, s.unit)})
+                      {icon(s.productName)} {s.productName} (disponibil: {fmtQty(s.quantity, s.unit)})
                     </option>
                   ))}
                 </select>
@@ -667,7 +704,7 @@ export function RestaurantForms({ rankLevel, memberId, stats, products, myStocks
               <tbody>
                 {products.map((p) => (
                   <tr key={p.id} className="border-t border-panel/40">
-                    <td className="td font-medium">{p.name}</td>
+                    <td className="td font-medium">{icon(p.name)} {p.name}</td>
                     <td className="td text-muted">{p.unit}</td>
                     <td className="td text-right font-mono">{fmt(p.wholesalePrice)}</td>
                     <td className="td text-right font-mono">{fmt(p.retailPrice)}</td>
@@ -715,7 +752,7 @@ export function RestaurantForms({ rankLevel, memberId, stats, products, myStocks
             <Field label="Produs">
               <select className="input" value={distProductId} onChange={(e) => setDistProductId(e.target.value)}>
                 {products.filter((p) => p.isActive).map((p) => (
-                  <option key={p.id} value={p.id}>{p.name} ({p.unit})</option>
+                  <option key={p.id} value={p.id}>{icon(p.name)} {p.name} ({p.unit})</option>
                 ))}
               </select>
             </Field>
@@ -764,7 +801,7 @@ export function RestaurantForms({ rankLevel, memberId, stats, products, myStocks
                   <tr key={m.id} className="border-t border-panel/40">
                     <td className="td font-mono text-xs text-muted">{new Date(m.createdAt).toLocaleDateString("ro-RO")}</td>
                     <td className="td">{m.memberName}</td>
-                    <td className="td">{m.productName}</td>
+                    <td className="td">{icon(m.productName)} {m.productName}</td>
                     <td className={`td text-right font-mono ${m.quantity < 0 ? "text-rose-400" : "text-emerald-400"}`}>
                       {m.quantity > 0 ? "+" : ""}{fmtQty(m.quantity, m.unit)}
                     </td>
