@@ -391,3 +391,227 @@ export async function getRestaurantStats(memberId: string, rankLevel: number) {
     })),
   };
 }
+
+// ── Meniu public & comenzi clienți ───────────────────────────────────────────
+
+export async function getPublicMenu() {
+  const products = await db.fishProduct.findMany({
+    where: { isActive: true },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    include: { centralStock: true },
+  });
+  return products
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      unit: p.unit,
+      retailPrice: p.retailPrice,
+      requiresClient: p.requiresClient,
+      available: p.centralStock
+        ? Math.max(0, p.centralStock.quantity - p.centralStock.reservedQuantity)
+        : 0,
+    }))
+    .filter((p) => p.available > 0);
+}
+
+type OrderItemInput = {
+  productId: string;
+  quantity: number;
+  unitPrice: number;
+  total: number;
+  productName: string;
+  unit: string;
+};
+
+export async function placeRestaurantOrder(data: {
+  clientName?: string;
+  tableNote?: string;
+  items: OrderItemInput[];
+}): Promise<{ ok?: true; orderId?: string; error?: string }> {
+  if (!data.items.length) return { error: "Coșul este gol." };
+  const total = data.items.reduce((s, i) => s + i.total, 0);
+  try {
+    const order = await db.$transaction(async (tx) => {
+      for (const item of data.items) {
+        const stock = await tx.centralStock.findUnique({ where: { productId: item.productId } });
+        const available = stock ? stock.quantity - stock.reservedQuantity : 0;
+        if (available < item.quantity) {
+          throw new Error(`„${item.productName}" nu mai este disponibil în cantitatea solicitată.`);
+        }
+        await tx.centralStock.update({
+          where: { productId: item.productId },
+          data: { reservedQuantity: { increment: item.quantity } },
+        });
+      }
+      return tx.restaurantOrder.create({
+        data: {
+          clientName: data.clientName || null,
+          tableNote: data.tableNote || null,
+          total,
+          items: {
+            create: data.items.map((i) => ({
+              productId: i.productId,
+              quantity: i.quantity,
+              unitPrice: i.unitPrice,
+              total: i.total,
+            })),
+          },
+        },
+      });
+    });
+
+    const webhook = process.env.DISCORD_RESTAURANT_WEBHOOK;
+    if (webhook) {
+      const timeStr = new Date().toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" });
+      const lines = data.items.map((i) => `• ${i.productName} × ${i.quantity} ${i.unit} = $${i.total}`).join("\n");
+      const msg = [
+        `🛒 **Comandă nouă** — ${timeStr}`,
+        data.tableNote ? `📍 ${data.tableNote}` : null,
+        data.clientName ? `👤 Client: ${data.clientName}` : null,
+        ``,
+        lines,
+        `─────────────────────`,
+        `💰 **TOTAL: $${total}**`,
+      ].filter(Boolean).join("\n");
+      postToDiscord(webhook, msg).catch(() => {});
+    }
+
+    revalidatePath("/restaurant");
+    return { ok: true, orderId: order.id };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Eroare la plasarea comenzii." };
+  }
+}
+
+export async function claimRestaurantOrder(orderId: string): Promise<{ ok?: true; error?: string }> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.memberId) return { error: "Autentificare necesară." };
+  const memberId = session.user.memberId;
+  const result = await db.restaurantOrder.updateMany({
+    where: { id: orderId, status: "NOUA" },
+    data: { status: "PRELUATA", claimedById: memberId, claimedAt: new Date() },
+  });
+  if (result.count === 0) return { error: "Comanda a fost deja preluată." };
+  revalidatePath("/restaurant");
+  return { ok: true };
+}
+
+export async function cancelRestaurantOrder(orderId: string): Promise<{ ok?: true; error?: string }> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.memberId) return { error: "Autentificare necesară." };
+  try {
+    await db.$transaction(async (tx) => {
+      const order = await tx.restaurantOrder.findUnique({
+        where: { id: orderId },
+        include: { items: true },
+      });
+      if (!order || order.status === "COMPLETATA" || order.status === "ANULATA") return;
+      for (const item of order.items) {
+        await tx.centralStock.updateMany({
+          where: { productId: item.productId },
+          data: { reservedQuantity: { decrement: item.quantity } },
+        });
+      }
+      await tx.restaurantOrder.update({ where: { id: orderId }, data: { status: "ANULATA" } });
+    });
+    revalidatePath("/restaurant");
+    return { ok: true };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Eroare la anulare." };
+  }
+}
+
+export async function completeRestaurantOrder(orderId: string): Promise<{ ok?: true; error?: string }> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.memberId) return { error: "Autentificare necesară." };
+  const memberId = session.user.memberId;
+  try {
+    await db.$transaction(async (tx) => {
+      const order = await tx.restaurantOrder.findUnique({
+        where: { id: orderId },
+        include: { items: true },
+      });
+      if (!order) throw new Error("Comanda nu există.");
+      if (order.status === "COMPLETATA") throw new Error("Comanda este deja finalizată.");
+      if (order.status === "ANULATA") throw new Error("Comanda a fost anulată.");
+      for (const item of order.items) {
+        await tx.centralStock.updateMany({
+          where: { productId: item.productId },
+          data: {
+            quantity: { decrement: item.quantity },
+            reservedQuantity: { decrement: item.quantity },
+          },
+        });
+        await tx.fishSale.create({
+          data: {
+            memberId,
+            productId: item.productId,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            total: item.total,
+            clientName: order.clientName,
+            note: `Cmd #${orderId.slice(-6)} (meniu public)`,
+          },
+        });
+      }
+      await tx.restaurantOrder.update({
+        where: { id: orderId },
+        data: { status: "COMPLETATA", completedAt: new Date(), claimedById: memberId },
+      });
+    });
+    revalidatePath("/restaurant");
+    return { ok: true };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Eroare la finalizare." };
+  }
+}
+
+export async function getActiveRestaurantOrders() {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.memberId) return [];
+  return db.restaurantOrder.findMany({
+    where: { status: { in: ["NOUA", "PRELUATA"] } },
+    include: {
+      items: { include: { product: { select: { name: true, unit: true } } } },
+      claimedBy: { select: { name: true } },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+}
+
+export async function getCentralStockList() {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.memberId) return null;
+  const member = await db.member.findUnique({
+    where: { id: session.user.memberId },
+    select: { rankLevel: true },
+  });
+  if (!member || member.rankLevel < 60) return null;
+  const rows = await db.centralStock.findMany({
+    include: { product: { select: { name: true, unit: true, sortOrder: true } } },
+    orderBy: { product: { sortOrder: "asc" } },
+  });
+  const products = await db.fishProduct.findMany({
+    where: { isActive: true },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    select: { id: true, name: true, unit: true },
+  });
+  return { rows, products };
+}
+
+export async function upsertCentralStock(
+  productId: string,
+  quantity: number
+): Promise<{ ok?: true; error?: string }> {
+  const actor = await getActor().catch(() => null);
+  if (!actor || actor.rankLevel < 60) return { error: "Permisiuni insuficiente." };
+  if (quantity < 0) return { error: "Cantitatea nu poate fi negativă." };
+  await db.centralStock.upsert({
+    where: { productId },
+    update: { quantity },
+    create: { productId, quantity, reservedQuantity: 0 },
+  });
+  revalidatePath("/restaurant");
+  revalidatePath("/meniu");
+  return { ok: true };
+}

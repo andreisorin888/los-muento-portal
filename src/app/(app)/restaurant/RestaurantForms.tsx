@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Fish, Plus, Edit2, Package, TrendingUp, History, Users, Check, X, LayoutDashboard, FileText, Trash2, BookOpen } from "lucide-react";
+import { Fish, Plus, Edit2, Package, TrendingUp, History, Users, Check, X, LayoutDashboard, FileText, Trash2, BookOpen, ShoppingBag, Refrigerator, RefreshCw } from "lucide-react";
 import {
   saveFishProduct,
   toggleFishProduct,
@@ -9,10 +9,16 @@ import {
   logFishSale,
   correctFishStock,
   savePaymentNote,
+  claimRestaurantOrder,
+  cancelRestaurantOrder,
+  completeRestaurantOrder,
+  upsertCentralStock,
   type PaymentNoteItem,
 } from "@/app/actions/restaurant";
 import { Field } from "@/components/ui";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
+import { restaurantIcon } from "@/lib/restaurant-icons";
+import { useRouter } from "next/navigation";
 
 type Product = {
   id: string;
@@ -69,6 +75,26 @@ type Stats = {
   homariSales: { id: string; memberName: string; productName: string; unit: string; quantity: number; total: number; clientName: string; saleDate: string }[];
 };
 
+type CustomerOrder = {
+  id: string;
+  status: string;
+  clientName: string | null;
+  tableNote: string | null;
+  total: number;
+  claimedByName: string | null;
+  claimedAt: string | null;
+  createdAt: string;
+  items: { quantity: number; unitPrice: number; total: number; productName: string; unit: string }[];
+};
+
+type CentralStockRow = {
+  productId: string;
+  quantity: number;
+  reservedQuantity: number;
+  productName: string;
+  unit: string;
+};
+
 type Props = {
   rankLevel: number;
   memberId: string;
@@ -78,45 +104,14 @@ type Props = {
   allMembers: MemberOption[];
   recentSales: Sale[];
   recentMovements: Movement[];
+  activeOrders: CustomerOrder[];
+  centralStockData: { rows: CentralStockRow[]; products: { id: string; name: string; unit: string }[] } | null;
 };
 
-type Tab = "dashboard" | "stoc" | "vanzare" | "nota" | "pret" | "distributie" | "istoric" | "cheatsheet";
-
-const ICONS: Record<string, string> = {
-  "Apă": "💧",
-  "Cafea": "☕",
-  "Ceai negru": "🍵",
-  "Lapte": "🥛",
-  "Limonadă": "🍋",
-  "Burger": "🍔",
-  "HotDog": "🌭",
-  "Pizza": "🍕",
-  "Gogoașă": "🍩",
-  "Înghețată": "🍦",
-  "Salată de fructe": "🍓",
-  "Sturion": "🐟",
-  "Sturion prăjit": "🐟",
-  "Șervețele": "🧻",
-  "Sushi din crap": "🍣",
-  "Sushi din ton": "🍣",
-  "Somn de munte prăjit": "🐠",
-  "Crap prăjit": "🐠",
-  "Scrumbie prăjită": "🐠",
-  "Ton prăjit": "🐠",
-  "Doradă prăjită": "🐠",
-  "Homar la tigaie": "🦞",
-  "Stridii la tigaie": "🦪",
-  "Pahar cu vin": "🍷",
-  "Pahar cu șampanie": "🥂",
-  "Pahar cu whisky": "🥃",
-  "Suc de mere": "🍎",
-  "Suc de pere": "🍐",
-  "Suc de prune": "🍑",
-  "Suc de fructe": "🧃",
-};
+type Tab = "dashboard" | "stoc" | "vanzare" | "nota" | "cheatsheet" | "comenzi" | "frigider" | "pret" | "distributie" | "istoric";
 
 function icon(name: string) {
-  return ICONS[name] ?? "🍽️";
+  return restaurantIcon(name);
 }
 
 const CHEAT_CATEGORIES = [
@@ -213,11 +208,23 @@ function ProductForm({ product, onClose }: { product?: Product; onClose: () => v
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export function RestaurantForms({ rankLevel, memberId, stats, products, myStocks, allMembers, recentSales, recentMovements }: Props) {
+export function RestaurantForms({ rankLevel, memberId, stats, products, myStocks, allMembers, recentSales, recentMovements, activeOrders, centralStockData }: Props) {
   const isBoss = rankLevel >= 100;
   const isCapo = rankLevel >= 60;
+  const router = useRouter();
 
   const [tab, setTab] = useState<Tab>("dashboard");
+
+  // Comenzi state
+  const [orderPending, startOrder] = useTransition();
+  const [orderMsg, setOrderMsg] = useState("");
+
+  // Frigider state
+  const [fridgeProductId, setFridgeProductId] = useState(centralStockData?.products[0]?.id ?? "");
+  const [fridgeQty, setFridgeQty] = useState("");
+  const [fridgeOk, setFridgeOk] = useState(false);
+  const [fridgeError, setFridgeError] = useState("");
+  const [fridgePending, startFridge] = useTransition();
 
   // Vânzare state
   const [saleProductId, setSaleProductId] = useState(myStocks[0]?.productId ?? "");
@@ -341,10 +348,12 @@ export function RestaurantForms({ rankLevel, memberId, stats, products, myStocks
 
   const tabs: { id: Tab; label: string }[] = [
     { id: "dashboard", label: "Dashboard" },
+    { id: "comenzi", label: `Comenzi${activeOrders.length > 0 ? ` (${activeOrders.length})` : ""}` },
     { id: "stoc", label: "Stocul meu" },
     { id: "vanzare", label: "Înregistrează vânzare" },
     { id: "nota", label: "Notă de plată" },
     { id: "cheatsheet", label: "Cheat Sheet" },
+    ...(isCapo ? [{ id: "frigider" as Tab, label: "Frigider" }] : []),
     ...(isBoss ? [{ id: "pret" as Tab, label: "Lista de prețuri" }] : []),
     ...(isCapo ? [{ id: "distributie" as Tab, label: "Distribuție stoc" }] : []),
     ...(isCapo ? [{ id: "istoric" as Tab, label: "Istoric mișcări" }] : []),
@@ -565,6 +574,185 @@ export function RestaurantForms({ rankLevel, memberId, stats, products, myStocks
               {notePending ? "Se trimite..." : "Salvează și trimite pe Discord"}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* ── Comenzi clienți ── */}
+      {tab === "comenzi" && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <h2 className="font-semibold text-lg flex items-center gap-2">
+              <ShoppingBag className="h-5 w-5 text-pink" /> Comenzi active
+            </h2>
+            <div className="flex items-center gap-2">
+              <a href="/meniu" target="_blank" rel="noopener noreferrer" className="btn-ghost text-xs flex items-center gap-1">
+                🌐 Pagină publică meniu
+              </a>
+              <button className="btn-ghost text-xs flex items-center gap-1" onClick={() => { setOrderMsg(""); router.refresh(); }}>
+                <RefreshCw className="h-3 w-3" /> Reîncarcă
+              </button>
+            </div>
+          </div>
+
+          {orderMsg && <p className="text-sm text-emerald-400 flex items-center gap-1"><Check className="h-4 w-4" /> {orderMsg}</p>}
+
+          {activeOrders.length === 0 ? (
+            <div className="h-card text-center py-8 text-muted">
+              <ShoppingBag className="h-8 w-8 mx-auto mb-2 opacity-30" />
+              <p>Nicio comandă activă momentan.</p>
+              <p className="text-xs mt-1">Comenzile noi apar aici automat (reîncarcă pagina).</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {activeOrders.map((order) => (
+                <div key={order.id} className="h-card space-y-3">
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className={`badge text-xs font-semibold ${order.status === "NOUA" ? "text-pink" : "text-gold"}`}>
+                          {order.status === "NOUA" ? "🆕 Nouă" : "🔄 Preluată"}
+                        </span>
+                        {order.claimedByName && <span className="text-xs text-muted">de {order.claimedByName}</span>}
+                        <span className="text-xs text-muted font-mono">#{order.id.slice(-6).toUpperCase()}</span>
+                      </div>
+                      <p className="text-xs text-muted mt-1">
+                        {new Date(order.createdAt).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" })}
+                        {order.tableNote && ` · 📍 ${order.tableNote}`}
+                        {order.clientName && ` · 👤 ${order.clientName}`}
+                      </p>
+                    </div>
+                    <span className="font-black text-gold text-lg">${order.total}</span>
+                  </div>
+
+                  <div className="rounded-lg border border-panel/40 overflow-hidden">
+                    {order.items.map((item, i) => (
+                      <div key={i} className="flex items-center justify-between px-3 py-2 text-sm border-b border-panel/30 last:border-0">
+                        <span>{icon(item.productName)} {item.productName} × {item.quantity} {item.unit}</span>
+                        <span className="font-mono text-muted">${item.total}</span>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex gap-2 flex-wrap">
+                    {order.status === "NOUA" && (
+                      <button
+                        className="btn-primary text-sm"
+                        disabled={orderPending}
+                        onClick={() => startOrder(async () => {
+                          const r = await claimRestaurantOrder(order.id);
+                          if (r.error) setOrderMsg(r.error);
+                          else { setOrderMsg("Comandă preluată!"); router.refresh(); }
+                        })}
+                      >
+                        Preia comanda
+                      </button>
+                    )}
+                    {order.status === "PRELUATA" && (
+                      <button
+                        className="btn-gold text-sm"
+                        disabled={orderPending}
+                        onClick={() => startOrder(async () => {
+                          const r = await completeRestaurantOrder(order.id);
+                          if (r.error) setOrderMsg(r.error);
+                          else { setOrderMsg("Comandă finalizată! Vânzarea a fost înregistrată."); router.refresh(); }
+                        })}
+                      >
+                        <Check className="h-4 w-4" /> Finalizează
+                      </button>
+                    )}
+                    <button
+                      className="btn-danger text-sm"
+                      disabled={orderPending}
+                      onClick={() => startOrder(async () => {
+                        const r = await cancelRestaurantOrder(order.id);
+                        if (r.error) setOrderMsg(r.error);
+                        else { setOrderMsg("Comandă anulată."); router.refresh(); }
+                      })}
+                    >
+                      <X className="h-4 w-4" /> Anulează
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Frigider (stoc central) ── */}
+      {tab === "frigider" && isCapo && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <h2 className="font-semibold text-lg flex items-center gap-2">
+              <Refrigerator className="h-5 w-5 text-violet" /> Frigider — stoc central
+            </h2>
+            <p className="text-xs text-muted">Stocul disponibil pentru comenzile din meniu</p>
+          </div>
+
+          {/* Adaugă / actualizează stoc */}
+          {centralStockData && (
+            <div className="h-card space-y-3 max-w-md">
+              <h3 className="font-medium text-sm">Setează cantitate produs</h3>
+              <Field label="Produs">
+                <select className="input" value={fridgeProductId} onChange={(e) => setFridgeProductId(e.target.value)}>
+                  {centralStockData.products.map((p) => (
+                    <option key={p.id} value={p.id}>{icon(p.name)} {p.name} ({p.unit})</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Cantitate disponibilă">
+                <input className="input" type="number" min="0" step="0.01" value={fridgeQty} onChange={(e) => setFridgeQty(e.target.value)} placeholder="0" />
+              </Field>
+              {fridgeError && <p className="text-sm text-rose-400">{fridgeError}</p>}
+              {fridgeOk && <p className="text-sm text-emerald-400 flex items-center gap-1"><Check className="h-4 w-4" /> Stoc actualizat!</p>}
+              <button
+                className="btn-primary"
+                disabled={fridgePending || !fridgeQty}
+                onClick={() => startFridge(async () => {
+                  setFridgeError(""); setFridgeOk(false);
+                  const r = await upsertCentralStock(fridgeProductId, parseFloat(fridgeQty) || 0);
+                  if (r.error) setFridgeError(r.error);
+                  else setFridgeOk(true);
+                })}
+              >
+                {fridgePending ? "Se salvează..." : "Actualizează stoc"}
+              </button>
+            </div>
+          )}
+
+          {/* Stoc curent */}
+          <div className="h-card">
+            <h3 className="font-medium mb-3 text-sm text-muted uppercase tracking-wider">Stoc curent</h3>
+            {!centralStockData || centralStockData.rows.length === 0 ? (
+              <p className="text-muted text-sm">Niciun produs în frigider. Adaugă cantități de mai sus.</p>
+            ) : (
+              <table className="w-full text-sm">
+                <thead>
+                  <tr>
+                    <th className="th">Produs</th>
+                    <th className="th text-right">Total</th>
+                    <th className="th text-right">Rezervat</th>
+                    <th className="th text-right">Disponibil</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {centralStockData.rows.map((r) => {
+                    const avail = r.quantity - r.reservedQuantity;
+                    return (
+                      <tr key={r.productId} className="border-t border-panel/40">
+                        <td className="td font-medium">{icon(r.productName)} {r.productName}</td>
+                        <td className="td text-right font-mono">{r.quantity} {r.unit}</td>
+                        <td className="td text-right font-mono text-muted">{r.reservedQuantity} {r.unit}</td>
+                        <td className={`td text-right font-mono font-semibold ${avail > 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                          {avail} {r.unit}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
         </div>
       )}
 

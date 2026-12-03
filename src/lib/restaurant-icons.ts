@@ -1,0 +1,36 @@
+export const RESTAURANT_ICONS: Record<string, string> = {
+  "Apă": "💧",
+  "Cafea": "☕",
+  "Ceai negru": "🍵",
+  "Lapte": "🥛",
+  "Limonadă": "🍋",
+  "Burger": "🍔",
+  "HotDog": "🌭",
+  "Pizza": "🍕",
+  "Gogoașă": "🍩",
+  "Înghețată": "🍦",
+  "Salată de fructe": "🍓",
+  "Sturion": "🐟",
+  "Sturion prăjit": "🐟",
+  "Șervețele": "🧻",
+  "Sushi din crap": "🍣",
+  "Sushi din ton": "🍣",
+  "Somn de munte prăjit": "🐠",
+  "Crap prăjit": "🐠",
+  "Scrumbie prăjită": "🐠",
+  "Ton prăjit": "🐠",
+  "Doradă prăjită": "🐠",
+  "Homar la tigaie": "🦞",
+  "Stridii la tigaie": "🦪",
+  "Pahar cu vin": "🍷",
+  "Pahar cu șampanie": "🥂",
+  "Pahar cu whisky": "🥃",
+  "Suc de mere": "🍎",
+  "Suc de pere": "🍐",
+  "Suc de prune": "🍑",
+  "Suc de fructe": "🧃",
+};
+
+export function restaurantIcon(name: string): string {
+  return RESTAURANT_ICONS[name] ?? "🍽️";
+}

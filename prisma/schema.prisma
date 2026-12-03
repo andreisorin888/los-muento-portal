@@ -68,10 +68,12 @@ model FishProduct {
   isActive       Boolean @default(true)
   sortOrder      Int     @default(0)
 
-  stocks       FishStock[]
-  movements    FishStockMovement[]
-  sales        FishSale[]
-  noteItems    PaymentNoteItem[]
+  stocks         FishStock[]
+  movements      FishStockMovement[]
+  sales          FishSale[]
+  noteItems      PaymentNoteItem[]
+  centralStock   CentralStock?
+  orderItems     RestaurantOrderItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -210,6 +212,7 @@ model Member {
   fishStockMovementsOut  FishStockMovement[]  @relation("FishStockManager")
   fishSales              FishSale[]           @relation("FishSeller")
   paymentNotes           PaymentNote[]        @relation("PaymentNoteCreator")
+  restaurantOrdersClaimed RestaurantOrder[]   @relation("RestaurantOrderClaimer")
 
   // Phase 4
   chestTransactions      ChestTransaction[]   @relation("ChestTxMember")
@@ -1084,4 +1087,50 @@ enum WeeklySubmissionStatus {
   PREDAT
   CONFIRMAT
   RESPINS
+}
+
+// ── Restaurant comenzi clienți ────────────────────────────────────────────────
+
+model CentralStock {
+  id               String      @id @default(cuid())
+  productId        String      @unique
+  quantity         Float       @default(0)
+  reservedQuantity Float       @default(0)
+  product          FishProduct @relation(fields: [productId], references: [id])
+
+  updatedAt DateTime @updatedAt
+}
+
+enum CustomerOrderStatus {
+  NOUA
+  PRELUATA
+  COMPLETATA
+  ANULATA
+}
+
+model RestaurantOrder {
+  id          String              @id @default(cuid())
+  status      CustomerOrderStatus @default(NOUA)
+  clientName  String?
+  tableNote   String?
+  total       Int
+  claimedById String?
+  claimedAt   DateTime?
+  completedAt DateTime?
+  items       RestaurantOrderItem[]
+  claimedBy   Member?             @relation("RestaurantOrderClaimer", fields: [claimedById], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+model RestaurantOrderItem {
+  id        String          @id @default(cuid())
+  orderId   String
+  productId String
+  quantity  Float
+  unitPrice Int
+  total     Int
+
+  order   RestaurantOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product FishProduct     @relation(fields: [productId], references: [id])
 }

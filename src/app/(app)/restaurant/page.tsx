@@ -3,7 +3,7 @@ import { authOptions } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { RestaurantForms } from "./RestaurantForms";
-import { getRestaurantStats } from "@/app/actions/restaurant";
+import { getRestaurantStats, getActiveRestaurantOrders, getCentralStockList } from "@/app/actions/restaurant";
 
 export const metadata = { title: "Restaurant" };
 
@@ -17,7 +17,7 @@ export default async function RestaurantPage() {
   });
   if (!member) redirect("/login");
 
-  const [products, myStocks, allMembers, recentSales, recentMovements, stats] = await Promise.all([
+  const [products, myStocks, allMembers, recentSales, recentMovements, stats, activeOrders, centralStockData] = await Promise.all([
     db.fishProduct.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     db.fishStock.findMany({
       where: { memberId: member.id },
@@ -44,6 +44,8 @@ export default async function RestaurantPage() {
         })
       : Promise.resolve([]),
     getRestaurantStats(member.id, member.rankLevel),
+    getActiveRestaurantOrders(),
+    getCentralStockList(),
   ]);
 
   return (
@@ -58,6 +60,37 @@ export default async function RestaurantPage() {
         memberId={member.id}
         stats={stats}
         products={products}
+        activeOrders={activeOrders.map((o) => ({
+          id: o.id,
+          status: o.status as string,
+          clientName: o.clientName,
+          tableNote: o.tableNote,
+          total: o.total,
+          claimedByName: o.claimedBy?.name ?? null,
+          claimedAt: o.claimedAt?.toISOString() ?? null,
+          createdAt: o.createdAt.toISOString(),
+          items: o.items.map((i) => ({
+            quantity: i.quantity,
+            unitPrice: i.unitPrice,
+            total: i.total,
+            productName: i.product.name,
+            unit: i.product.unit,
+          })),
+        }))}
+        centralStockData={
+          centralStockData
+            ? {
+                rows: centralStockData.rows.map((r) => ({
+                  productId: r.productId,
+                  quantity: r.quantity,
+                  reservedQuantity: r.reservedQuantity,
+                  productName: r.product.name,
+                  unit: r.product.unit,
+                })),
+                products: centralStockData.products,
+              }
+            : null
+        }
         myStocks={myStocks.map((s) => ({
           productId: s.productId,
           productName: s.product.name,
